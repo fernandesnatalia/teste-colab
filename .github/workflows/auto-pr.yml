@@ -1,0 +1,101 @@
+name: Auto PR - Detector de Fraudes
+
+on:
+  push:
+    branches:
+      - feature/limpeza-dados
+      - feature/analise-exploratoria
+      - feature/treinamento-modelo
+      - feature/avaliacao-modelo
+      - feature/persistencia-inferencia
+      - feature/bonus-ajuste-limiares
+      - feature/bonus-modelos-adicionais
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: auto-pr-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  criar-pull-request:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Obter código do repositório
+        uses: actions/checkout@v4
+
+      - name: Identificar etapa e criar Pull Request
+        env:
+          GH_TOKEN: ${{ secrets.AUTO_PR_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          case "$BRANCH" in
+            feature/limpeza-dados)
+              TEMPLATE="01-limpeza-dados.md"
+              TITLE="feat: implementar etapa 1 - limpeza dos dados"
+              ;;
+
+            feature/analise-exploratoria)
+              TEMPLATE="02-analise-exploratoria.md"
+              TITLE="feat: implementar etapa 2 - análise exploratória e engenharia de atributos"
+              ;;
+
+            feature/treinamento-modelo)
+              TEMPLATE="03-treinamento-modelo.md"
+              TITLE="feat: implementar etapa 3 - treinamento dos modelos"
+              ;;
+
+            feature/avaliacao-modelo)
+              TEMPLATE="04-avaliacao-modelo.md"
+              TITLE="feat: implementar etapa 4 - avaliação e validação dos modelos"
+              ;;
+
+            feature/persistencia-inferencia)
+              TEMPLATE="05-persistencia-inferencia.md"
+              TITLE="feat: implementar etapa 5 - persistência do modelo e inferência"
+              ;;
+
+            feature/bonus-ajuste-limiares)
+              TEMPLATE="07-bonus-ajuste-limiares.md"
+              TITLE="feat: implementar bônus - ajuste dos limiares de classificação"
+              ;;
+
+            feature/bonus-modelos-adicionais)
+              TEMPLATE="08-bonus-modelos-adicionais.md"
+              TITLE="feat: implementar bônus - avaliação de modelos adicionais"
+              ;;
+
+            *)
+              echo "Branch sem template configurado."
+              exit 0
+              ;;
+          esac
+
+          PR_EXISTENTE=$(gh pr list \
+            --base develop \
+            --head "$BRANCH" \
+            --state open \
+            --json number \
+            --jq '.[0].number // empty')
+
+          if [ -n "$PR_EXISTENTE" ]; then
+            echo "Pull Request #$PR_EXISTENTE já existe."
+            exit 0
+          fi
+
+          git fetch origin develop
+
+          if [ "$(git rev-list --count origin/develop..HEAD)" -eq 0 ]; then
+            echo "Não existem novos commits para integrar."
+            exit 0
+          fi
+
+          gh pr create \
+            --base develop \
+            --head "$BRANCH" \
+            --title "$TITLE" \
+            --body-file ".github/PULL_REQUEST_TEMPLATE/$TEMPLATE" \
+            --draft
